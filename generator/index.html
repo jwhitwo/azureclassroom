@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Azure Classroom YAML Generator</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: Inter, "Segoe UI", sans-serif;
+      --azure: #0067b8;
+      --azure-dark: #004f8b;
+      --ink: #17212b;
+      --muted: #52606d;
+      --line: #d7dee5;
+      --panel: #fff;
+      --page: #f4f7fa;
+      --danger: #b42318;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; color: var(--ink); background: var(--page); }
+    header {
+      padding: 2.5rem max(1.25rem, calc((100vw - 1180px) / 2));
+      color: #fff;
+      background: linear-gradient(125deg, #003b68, var(--azure));
+    }
+    header h1 { margin: 0 0 .5rem; font-size: clamp(2rem, 4vw, 3rem); }
+    header p { margin: 0; max-width: 52rem; font-size: 1.08rem; line-height: 1.6; }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(320px, .9fr);
+      gap: 1.5rem;
+      width: min(1180px, calc(100% - 2rem));
+      margin: 1.5rem auto 3rem;
+      align-items: start;
+    }
+    form, .preview {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel);
+      box-shadow: 0 8px 28px rgb(31 45 61 / 8%);
+    }
+    fieldset { border: 0; margin: 0; padding: 1.5rem; }
+    fieldset + fieldset { border-top: 1px solid var(--line); }
+    legend { float: left; width: 100%; margin-bottom: 1rem; font-size: 1.3rem; font-weight: 700; }
+    legend + * { clear: both; }
+    .help { margin: -.5rem 0 1rem; color: var(--muted); line-height: 1.45; }
+    .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+    .field { display: grid; gap: .38rem; align-content: start; }
+    .wide { grid-column: 1 / -1; }
+    label { font-weight: 650; }
+    small { color: var(--muted); line-height: 1.35; }
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid #9aa8b5;
+      border-radius: 6px;
+      padding: .68rem .75rem;
+      color: var(--ink);
+      background: #fff;
+      font: inherit;
+    }
+    textarea { min-height: 6.5rem; resize: vertical; font-family: ui-monospace, Consolas, monospace; }
+    input:focus, select:focus, textarea:focus {
+      outline: 3px solid rgb(0 103 184 / 22%);
+      border-color: var(--azure);
+    }
+    .alerts { width: 100%; border-collapse: collapse; }
+    .alerts th { text-align: left; color: var(--muted); font-size: .85rem; }
+    .alerts th, .alerts td { padding: .4rem; }
+    .alerts input[type="number"] { min-width: 5rem; }
+    .check { display: flex; gap: .45rem; align-items: center; white-space: nowrap; }
+    .check input { width: auto; }
+    .preview { position: sticky; top: 1rem; overflow: hidden; }
+    .preview-head { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 1rem 1.25rem; border-bottom: 1px solid var(--line); }
+    .preview h2 { margin: 0; font-size: 1.2rem; }
+    pre {
+      margin: 0;
+      min-height: 34rem;
+      max-height: 70vh;
+      overflow: auto;
+      padding: 1.25rem;
+      color: #e6edf3;
+      background: #0d1b2a;
+      font: .86rem/1.55 ui-monospace, SFMono-Regular, Consolas, monospace;
+      white-space: pre;
+    }
+    .actions { display: flex; flex-wrap: wrap; gap: .65rem; padding: 1rem 1.25rem; }
+    button {
+      border: 1px solid var(--azure);
+      border-radius: 6px;
+      padding: .65rem 1rem;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .primary { color: #fff; background: var(--azure); }
+    .primary:hover { background: var(--azure-dark); }
+    .secondary { color: var(--azure); background: #fff; }
+    #status { min-height: 1.4rem; margin: 0; padding: 0 1.25rem 1rem; color: var(--muted); }
+    #status.error { color: var(--danger); font-weight: 650; }
+    @media (max-width: 850px) {
+      main { grid-template-columns: 1fr; }
+      .preview { position: static; }
+    }
+    @media (max-width: 560px) {
+      .grid { grid-template-columns: 1fr; }
+      .wide { grid-column: auto; }
+      .alerts th:nth-child(2), .alerts td:nth-child(2) { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Azure Classroom YAML Generator</h1>
+    <p>Create a validated classroom configuration without learning YAML or Azure resource-provider names. Nothing is uploaded; this page runs entirely in your browser.</p>
+  </header>
+
+  <main>
+    <form id="classroom-form">
+      <fieldset>
+        <legend>1. Classroom</legend>
+        <div class="grid">
+          <div class="field">
+            <label for="display-name">Classroom name</label>
+            <input id="display-name" value="CS 130 - Fall 2026" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="classroom-id">Classroom ID</label>
+            <input id="classroom-id" value="cs-130-fall-2026" pattern="[a-z][a-z0-9-]{1,38}[a-z0-9]" maxlength="40" required>
+            <small>Lowercase letters, numbers, and hyphens. Do not change after deployment.</small>
+          </div>
+          <div class="field">
+            <label for="starts-on">First day</label>
+            <input id="starts-on" type="date" value="2026-08-31" required>
+          </div>
+          <div class="field">
+            <label for="ends-on">Last day</label>
+            <input id="ends-on" type="date" value="2026-12-18" required>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>2. Azure subscription</legend>
+        <p class="help">Your Azure administrator can provide the subscription ID and recommend a region.</p>
+        <div class="grid">
+          <div class="field wide">
+            <label for="subscription-id">Subscription ID</label>
+            <input id="subscription-id" placeholder="00000000-0000-0000-0000-000000000000" pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" required>
+          </div>
+          <div class="field">
+            <label for="location">Primary region</label>
+            <select id="location">
+              <option value="eastus">East US</option>
+              <option value="eastus2">East US 2</option>
+              <option value="westus2">West US 2</option>
+              <option value="westus3">West US 3</option>
+              <option value="centralus">Central US</option>
+              <option value="northcentralus">North Central US</option>
+              <option value="southcentralus">South Central US</option>
+              <option value="canadacentral">Canada Central</option>
+              <option value="northeurope">North Europe</option>
+              <option value="westeurope">West Europe</option>
+              <option value="uksouth">UK South</option>
+              <option value="australiaeast">Australia East</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="extra-locations">Additional allowed regions</label>
+            <input id="extra-locations" placeholder="westus2, centralus">
+            <small>Optional comma-separated Azure region names.</small>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>3. People</legend>
+        <p class="help">Use work or school email addresses for accounts that already exist in Microsoft Entra ID.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="faculty">Faculty</label>
+            <textarea id="faculty" placeholder="instructor@school.edu" required></textarea>
+            <small>One email per line. Faculty can manage access and resources.</small>
+          </div>
+          <div class="field">
+            <label for="tas">Teaching assistants</label>
+            <textarea id="tas" placeholder="ta@school.edu"></textarea>
+            <small>One email per line. TAs can manage resources but not access.</small>
+          </div>
+          <div class="field wide">
+            <label for="students">Students</label>
+            <textarea id="students" placeholder="student-a,studenta@school.edu&#10;student-b,studentb@school.edu" required></textarea>
+            <small>One student per line using <strong>student-id,email</strong>. IDs use lowercase letters, numbers, and hyphens.</small>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>4. Allowed resources</legend>
+        <p class="help">Choose the closest course profile, then ask an Azure administrator to review any changes before deployment.</p>
+        <div class="grid">
+          <div class="field wide">
+            <label for="profile">Course profile</label>
+            <select id="profile">
+              <option value="web">Web applications</option>
+              <option value="data">Data and databases</option>
+              <option value="vm">Virtual machines and networking</option>
+              <option value="custom">Custom</option>
+            </select>
+          </div>
+          <div class="field wide">
+            <label for="resource-types">Allowed Azure resource types</label>
+            <textarea id="resource-types" required></textarea>
+            <small>One resource type per line. Related monitoring and networking types are included in each preset.</small>
+          </div>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>5. Cost alerts</legend>
+        <p class="help">Budgets send notifications but do not stop resources or guarantee a spending cap. Azure cost data can be delayed.</p>
+        <div class="grid">
+          <div class="field">
+            <label for="budget">Budget per student</label>
+            <input id="budget" type="number" min="1" step="1" value="100" required>
+          </div>
+          <div class="field">
+            <label for="currency">Currency</label>
+            <select id="currency">
+              <option>USD</option>
+              <option>CAD</option>
+              <option>EUR</option>
+              <option>GBP</option>
+              <option>AUD</option>
+            </select>
+          </div>
+          <div class="field wide">
+            <table class="alerts">
+              <thead><tr><th>Percent</th><th>Notify student</th><th>Notify staff</th></tr></thead>
+              <tbody>
+                <tr>
+                  <td><input class="alert-percent" type="number" min="1" max="1000" value="50" aria-label="First alert percent"></td>
+                  <td><span class="check"><input class="alert-student" type="checkbox" checked disabled> Student</span></td>
+                  <td><span class="check"><input class="alert-staff" type="checkbox"> Staff</span></td>
+                </tr>
+                <tr>
+                  <td><input class="alert-percent" type="number" min="1" max="1000" value="80" aria-label="Second alert percent"></td>
+                  <td><span class="check"><input class="alert-student" type="checkbox" checked disabled> Student</span></td>
+                  <td><span class="check"><input class="alert-staff" type="checkbox" checked> Staff</span></td>
+                </tr>
+                <tr>
+                  <td><input class="alert-percent" type="number" min="1" max="1000" value="100" aria-label="Third alert percent"></td>
+                  <td><span class="check"><input class="alert-student" type="checkbox" checked disabled> Student</span></td>
+                  <td><span class="check"><input class="alert-staff" type="checkbox" checked> Staff</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </fieldset>
+    </form>
+
+    <section class="preview" aria-labelledby="preview-title">
+      <div class="preview-head">
+        <h2 id="preview-title">classroom.yaml</h2>
+      </div>
+      <pre id="yaml-preview" aria-live="polite"></pre>
+      <div class="actions">
+        <button class="primary" id="download" type="button">Download YAML</button>
+        <button class="secondary" id="copy" type="button">Copy</button>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+  </main>
+
+  <script>
+    const profiles = {
+      web: [
+        "Microsoft.Insights/components",
+        "Microsoft.OperationalInsights/workspaces",
+        "Microsoft.Storage/storageAccounts",
+        "Microsoft.Web/serverfarms",
+        "Microsoft.Web/sites",
+        "Microsoft.Web/sites/config",
+        "Microsoft.Web/sites/hostNameBindings",
+        "Microsoft.Web/sites/slots",
+        "Microsoft.Web/sites/slots/config"
+      ],
+      data: [
+        "Microsoft.DocumentDB/databaseAccounts",
+        "Microsoft.DocumentDB/databaseAccounts/sqlDatabases",
+        "Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers",
+        "Microsoft.Insights/components",
+        "Microsoft.OperationalInsights/workspaces",
+        "Microsoft.Sql/servers",
+        "Microsoft.Sql/servers/databases",
+        "Microsoft.Sql/servers/databases/transparentDataEncryption",
+        "Microsoft.Sql/servers/firewallRules",
+        "Microsoft.Storage/storageAccounts"
+      ],
+      vm: [
+        "Microsoft.Compute/disks",
+        "Microsoft.Compute/virtualMachines",
+        "Microsoft.Compute/virtualMachines/extensions",
+        "Microsoft.Network/networkInterfaces",
+        "Microsoft.Network/networkSecurityGroups",
+        "Microsoft.Network/networkSecurityGroups/securityRules",
+        "Microsoft.Network/publicIPAddresses",
+        "Microsoft.Network/virtualNetworks",
+        "Microsoft.Network/virtualNetworks/subnets",
+        "Microsoft.Storage/storageAccounts"
+      ]
+    };
+
+    const form = document.querySelector("#classroom-form");
+    const preview = document.querySelector("#yaml-preview");
+    const status = document.querySelector("#status");
+    const resourceTypes = document.querySelector("#resource-types");
+    const profile = document.querySelector("#profile");
+    let currentYaml = "";
+
+    const value = (id) => document.querySelector(`#${id}`).value.trim();
+    const lines = (id) => value(id).split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
+    const yamlString = (text) => JSON.stringify(text);
+    const unique = (items) => [...new Set(items)];
+
+    function setProfile() {
+      if (profile.value !== "custom") {
+        resourceTypes.value = profiles[profile.value].join("\n");
+      }
+      render();
+    }
+
+    function buildYaml() {
+      const primaryLocation = value("location");
+      const extraLocations = value("extra-locations").split(",").map((item) => item.trim()).filter(Boolean);
+      const locations = unique([primaryLocation, ...extraLocations]);
+      const invalidLocation = locations.find((location) => !/^[a-z0-9]+$/.test(location));
+      if (invalidLocation) throw new Error(`Azure region '${invalidLocation}' must use lowercase letters and numbers without spaces.`);
+      const faculty = lines("faculty");
+      const tas = lines("tas");
+      if (!faculty.length) throw new Error("Add at least one faculty email address.");
+      const students = lines("students").map((line, index) => {
+        const [id, email, ...extra] = line.split(",").map((item) => item.trim());
+        if (!id || !email || extra.length) throw new Error(`Student line ${index + 1} must use student-id,email.`);
+        if (!/^[a-z][a-z0-9-]{0,24}[a-z0-9]$/.test(id)) throw new Error(`Student ID '${id}' is not valid.`);
+        return { id, email };
+      });
+      if (!students.length) throw new Error("Add at least one student.");
+      const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const allPeople = [...faculty, ...tas, ...students.map((student) => student.email)].map((email) => email.toLowerCase());
+      const invalidEmail = allPeople.find((email) => !emailPattern.test(email));
+      if (invalidEmail) throw new Error(`'${invalidEmail}' is not a valid email address.`);
+      if (new Set(allPeople).size !== allPeople.length) throw new Error("Each person may appear only once.");
+      if (new Set(students.map((student) => student.id)).size !== students.length) throw new Error("Each student ID must be unique.");
+      if (value("starts-on") >= value("ends-on")) throw new Error("The last day must be later than the first day.");
+      const termDays = (Date.parse(value("ends-on")) - Date.parse(value("starts-on"))) / 86400000;
+      if (termDays > 366) throw new Error("A classroom term cannot be longer than 366 days.");
+
+      const alerts = [...document.querySelectorAll(".alerts tbody tr")].map((row) => ({
+        percent: Number(row.querySelector(".alert-percent").value),
+        staff: row.querySelector(".alert-staff").checked
+      }));
+      if (new Set(alerts.map((alert) => alert.percent)).size !== alerts.length) throw new Error("Alert percentages must be unique.");
+      if (alerts.some((alert) => !Number.isInteger(alert.percent) || alert.percent < 1 || alert.percent > 1000)) throw new Error("Alert percentages must be whole numbers from 1 to 1000.");
+      const types = lines("resource-types");
+      if (!types.length) throw new Error("Choose at least one allowed resource type.");
+      const invalidType = types.find((type) => !/^[A-Za-z0-9.]+\/[A-Za-z0-9]+(?:\/[A-Za-z0-9]+)*$/.test(type));
+      if (invalidType) throw new Error(`Azure resource type '${invalidType}' is not valid.`);
+
+      const output = [
+        "apiVersion: azureclassroom/v1",
+        "kind: Classroom",
+        "",
+        "metadata:",
+        `  name: ${value("classroom-id")}`,
+        `  displayName: ${yamlString(value("display-name"))}`,
+        "",
+        "azure:",
+        `  subscriptionId: ${value("subscription-id")}`,
+        `  location: ${primaryLocation}`,
+        "  allowedLocations:",
+        ...locations.map((location) => `    - ${location}`),
+        "",
+        "term:",
+        `  startsOn: ${value("starts-on")}`,
+        `  endsOn: ${value("ends-on")}`,
+        "",
+        "staff:",
+        "  faculty:",
+        ...faculty.map((email) => `    - ${email}`),
+        ...(tas.length
+          ? ["  teachingAssistants:", ...tas.map((email) => `    - ${email}`)]
+          : ["  teachingAssistants: []"]),
+        "",
+        "students:",
+        ...students.flatMap((student) => [`  - id: ${student.id}`, `    email: ${student.email}`]),
+        "",
+        "resources:",
+        "  allowedTypes:",
+        ...lines("resource-types").map((type) => `    - ${type}`),
+        "",
+        "cost:",
+        `  currency: ${value("currency")}`,
+        `  perStudentBudget: ${Number(value("budget"))}`,
+        "  alerts:",
+        ...alerts.flatMap((alert) => [
+          `    - percent: ${alert.percent}`,
+          "      notify:",
+          "        - student",
+          ...(alert.staff ? ["        - staff"] : [])
+        ]),
+        ""
+      ];
+      return output.join("\n");
+    }
+
+    function render() {
+      status.textContent = "";
+      status.className = "";
+      if (!form.checkValidity()) {
+        currentYaml = "";
+        preview.textContent = "Complete the required fields to generate classroom.yaml.";
+        return;
+      }
+      try {
+        currentYaml = buildYaml();
+        preview.textContent = currentYaml;
+      } catch (error) {
+        currentYaml = "";
+        preview.textContent = "Fix the configuration error shown below.";
+        status.textContent = error.message;
+        status.className = "error";
+      }
+    }
+
+    profile.addEventListener("change", setProfile);
+    resourceTypes.addEventListener("input", () => {
+      if (resourceTypes.value !== profiles[profile.value]?.join("\n")) profile.value = "custom";
+      render();
+    });
+    form.addEventListener("input", render);
+    form.addEventListener("change", render);
+
+    document.querySelector("#download").addEventListener("click", () => {
+      render();
+      if (!currentYaml) {
+        form.reportValidity();
+        return;
+      }
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(new Blob([currentYaml], { type: "application/yaml" }));
+      link.download = "classroom.yaml";
+      link.click();
+      URL.revokeObjectURL(link.href);
+      status.textContent = "Downloaded classroom.yaml";
+    });
+
+    document.querySelector("#copy").addEventListener("click", async () => {
+      render();
+      if (!currentYaml) return;
+      try {
+        await navigator.clipboard.writeText(currentYaml);
+        status.textContent = "Copied YAML to the clipboard.";
+      } catch {
+        status.textContent = "Clipboard access is unavailable. Select and copy the preview instead.";
+        status.className = "error";
+      }
+    });
+
+    setProfile();
+  </script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+apiVersion: azureclassroom/v1
+kind: Classroom
+
+metadata:
+  name: cs-130-fall-2026
+  displayName: CS 130 - Fall 2026
+
+azure:
+  subscriptionId: 00000000-0000-0000-0000-000000000000
+  location: eastus
+  allowedLocations:
+    - eastus
+    - westus2
+
+term:
+  startsOn: 2026-08-31
+  endsOn: 2026-12-18
+
+staff:
+  faculty:
+    - instructor1@domain.edu
+  teachingAssistants:
+    - instructor2@domain.edu
+
+students:
+  - id: student-a
+    email: studenta@domain.edu
+  - id: student-b
+    email: studentb@domain.edu
+  - id: student-c
+    email: studentc@domain.edu
+  - id: student-d
+    email: studentd@domain.edu
+
+resources:
+  allowedTypes:
+    - Microsoft.Insights/components
+    - Microsoft.Network/networkInterfaces
+    - Microsoft.Network/networkSecurityGroups
+    - Microsoft.Network/publicIPAddresses
+    - Microsoft.Network/virtualNetworks
+    - Microsoft.OperationalInsights/workspaces
+    - Microsoft.Storage/storageAccounts
+    - Microsoft.Web/serverfarms
+    - Microsoft.Web/sites
+    - Microsoft.Web/sites/config
+    - Microsoft.Web/sites/hostNameBindings
+    - Microsoft.Web/sites/slots
+    - Microsoft.Web/sites/slots/config
+
+cost:
+  currency: USD
+  perStudentBudget: 100
+  alerts:
+    - percent: 50
+      notify:
+        - student
+    - percent: 80
+      notify:
+        - student
+        - staff
+    - percent: 100
+      notify:
+        - student
+        - staff
