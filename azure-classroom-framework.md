@@ -1,69 +1,167 @@
 # Azure Classroom framework
 
-This is a framework for using Azure to provide cloud resources for use in classroom.
+## Goals
 
-# Azure Classroom Framework
+Azure Classroom provides students access to selected Azure services without
+requiring faculty to design IAM, policy, budgets, or infrastructure templates.
+It favors a dedicated subscription, simple configuration, least privilege for
+students, and a reviewable deployment.
 
-The Azure Classroom Framework uses a single subscription to provide an Azure environment that can be used by the students of a class. Each student is provided a dedicated resource group where they can deploy Azure resources under the supervision of their instructor. Azure IAM roles are used to provide students access their individual resource groups, while instructors are granted access at the subscription level.
+**One classroom must use one dedicated subscription.** Subscription-level
+staff roles and the classroom budget intentionally cover the entire
+subscription.
 
-Azure Quotas are applied to each student resource group. These quotas are used to provide alerting capabilities when defined budget thresholds are crossed. Alerts can be sent to the student or the student and instructors.
+The framework is infrastructure as code:
 
-The diagram below provides a high level overview of the framework using an example with 3 students (Student A, Student B, and Student C) that each have a storage account, Azure Function, VNet, and App Service. 
+1. Faculty create a versioned YAML configuration.
+2. The command validates its structure and classroom-specific rules.
+3. The preview resolves Microsoft Entra identities and runs Azure what-if.
+4. Bicep deploys resources through a subscription deployment stack.
+5. The same configuration updates or removes the classroom.
 
-![Azure Classroom](azure-classroom.png "Azure Classroom Framework")
+## Architecture
 
-## Azure Resources
+```text
+classroom.yaml
+     |
+     v
+schema + semantic validation
+     |
+     v
+Microsoft Entra identity resolution
+     |
+     +------> Azure what-if preview
+     |
+     v
+subscription deployment stack
+     |
+     +-- subscription roles and classroom budget
+     +-- staff resource group
+     +-- student resource group (one per student)
+           +-- student role assignment
+           +-- allowed-locations policy
+           +-- allowed-resource-types policy
+           +-- student budget and notifications
+```
 
-The table below outlines the baseline set of Azure resources contained in an Azure Classroom. Additional resources can be added or made available to individual student resource groups as needed.
+Deployment stacks track the resources created by the framework. If a student is
+removed from YAML, deployment with `action-on-unmanage=deleteAll` removes that
+student's managed resource group. The destroy command deletes all resources and
+assignments tracked by the stack.
 
-| Resource | Purpose |
+## Identity and access
+
+| Persona | Scope | Azure roles | Purpose |
+| --- | --- | --- | --- |
+| Deployment operator | Subscription | Owner | Deploy Bicep, policy, budgets, and role assignments |
+| Faculty | Subscription | Contributor + Role Based Access Control Administrator | Manage resources and classroom access |
+| Teaching assistant | Subscription | Contributor | Manage resources without granting access |
+| Student | Their resource group | Contributor | Create and manage permitted resources |
+
+Faculty access is intentionally powerful because faculty own the classroom
+subscription. Use a dedicated subscription, require multifactor authentication,
+and keep the faculty list small. TAs cannot change role assignments by default.
+Students cannot grant access because Contributor excludes
+`Microsoft.Authorization/roleAssignments/write`.
+
+The current schema accepts Microsoft Entra user email addresses. Accounts,
+including guests, must already exist in the tenant. Resolution checks the user
+principal name, primary email, and alternate emails. Preview fails before
+deployment if an account cannot be resolved unambiguously.
+
+## Resource controls
+
+Each student resource group receives two built-in Azure Policy assignments:
+
+- **Allowed locations** denies deployments outside configured regions.
+- **Allowed resource types** denies resource types outside the course list.
+
+The framework automatically includes its own deployment, policy, role
+assignment, and budget resource types. Azure permissions still prevent students
+from managing IAM.
+
+Resource-type controls do not restrict SKUs, quantities, network exposure, or
+data exfiltration. An Azure administrator should review a new course profile,
+especially profiles containing virtual machines, public IP addresses, managed
+databases, GPU services, or globally replicated services. More restrictive
+institutional policies can be assigned at the subscription or management-group
+scope without changing this framework.
+
+## Cost management
+
+`cost.perStudentBudget` is the total expected spend for one student during the
+term. A student can optionally override it with `students[].budget`. The
+classroom budget is calculated as the sum of all student budgets.
+
+The framework creates annual-grain budgets bounded to the first and last months
+of a term of at most 366 days. Every configured threshold notifies the student;
+thresholds marked for staff also notify a staff action group containing faculty
+and TAs. The classroom-level budget sends all thresholds to that action group.
+
+Azure budgets:
+
+- report actual cost after Azure processes usage;
+- can notify after spending has already passed a threshold;
+- do not stop, suspend, or delete resources;
+- use the subscription's billing currency (the YAML currency is documentation).
+
+Prevent unexpected costs with restrictive resource types, institutional policy,
+quota management, and regular review—not budget alerts alone.
+
+## YAML contract
+
+The versioned contract is
+[`schema/classroom.schema.json`](schema/classroom.schema.json). It rejects
+unknown fields so misspellings cannot silently change behavior.
+
+| Section | Faculty supplies |
 | --- | --- |
-| Azure Subscription | The overall container housing the Azure Classroom resources.  |
-| Resource Group | Each resource group contains the individual students resources. |
-| Azure Quota | Each resource group is assigned a budget quota for alerting. |
-| Cost Management | Azure Cost Management provides the overall budget management. |
+| `metadata` | Stable ID and display name |
+| `azure` | Subscription ID, primary region, and allowed regions |
+| `term` | First and last class dates |
+| `staff` | Faculty and TA email addresses |
+| `students` | Stable student ID, email, and optional budget override |
+| `resources` | Allowed Azure resource types |
+| `cost` | Currency label, default student budget, and alert percentages |
 
-## Identity and Access Management
+Student and classroom IDs become Azure resource names. Keep IDs stable after
+deployment. Changing an ID creates a new resource group and makes the old one
+unmanaged; the deployment stack then removes the old group.
 
-- Built-in Azure roles are used to control the access to resources within the subscription.
+## Lifecycle
 
-### Students
+### Before the term
 
-- Limited to the *Contributor* role to their respective resource group.
-- May also be granted access to the optional Classroom resource group (role TBD).
+1. Obtain a dedicated subscription and Owner access.
+2. Confirm all roster accounts exist in Microsoft Entra ID.
+3. Generate YAML, validate it, and have an Azure administrator review the
+   resource profile.
+4. Run preview and deploy.
+5. Ask one test student to confirm access before deploying coursework.
 
-### Instructors
+### During the term
 
-- Granted *Co-Owner* role to all student resource groups.
-- Granted *Co-Owner* role to the Instructors resource group.
-- Granted *Co-Owner* role to the optional Classroom resource group.
+- Add or remove roster entries, preview, and redeploy.
+- Preview every policy or resource-profile change.
+- Review Cost Management and Policy Compliance regularly.
+- Remove public or expensive resources that are not part of the course.
 
-## Cost Management
+Removing a student from YAML and deploying deletes that student's managed
+resource group. Export required work before making the change.
 
-Azure Cost Management provides the mechanism for managing budgets and thresholds for the classroom. Each Student resource group is assigned a budget, as well as the entire subscription. These budgets allow alerting to occur based on instructor defined thresholds. By understanding the expected costs for each classroom module the instructor can determine an estimated cost per student for the course (*student total budget*). Multiplying the *student total budget* by the number of students will provide the budget for the entire course.
+### End of term
 
-*module costs* = estimated costs to complete a course module
+1. Export student work that must be retained.
+2. Run destroy and type the classroom ID when prompted.
+3. Confirm the deployment stack and classroom resource groups are gone.
+4. Close or repurpose the dedicated subscription according to institutional
+   policy.
 
-*student total budget* = sum of *module costs*
+## Known boundaries
 
-*total course budget* = *student total budget* * number of students + additional resources
-
-Alerts are then created based on: each *module cost*, *student total budget*, and *total course budget*. Cost Management Budgets and Alert Thresholds provide the mechanism to inform both students and instructors of their Azure spending during the course.
-
-Some additional items to consider when considering cost management:
-
-- The [Azure Pricing Calculator]() can assist in estimating costs.
-- Learning how to estimate cloud resources can be incorporated into the course curriculum.
-- Students can benefit by learning to operate within a defined budget for projects.
-
-### Budgets
-
-- Each *student resource group* is assigned a budget named **b-[id]**, where [id] is the id of the student. This budget should equal the total expected spend by the student for the entire course (*student total budget*).
-- The subscription is assigned a budget named **b-[class]**, where [class] is the class name. This budget should equal the total expected spend for the entire course, including any additional resources used for the course (*total course budget*).
-
-### Alert Thresholds
-
-- Budget alerts are created for each Student resource group.
-- Each budget alert matches a threshold aligned with the *module costs*.
-- Email alerts are sent to the student email address.
-- Optionally, the action group ag-instructors, that contains all instructor email addresses, is included in the alert.
+- This is a deployable framework, not a hosted managed service.
+- It does not create Microsoft Entra users or manage guest invitations.
+- It does not provide a real-time hard spending cap.
+- It does not automatically select low-cost SKUs.
+- It does not preserve resources removed from the deployment stack.
+- Azure region and service availability still depend on the subscription.
